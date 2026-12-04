@@ -10,13 +10,33 @@ from importlib.util import spec_from_file_location, module_from_spec
 spec=spec_from_file_location('readback',Path(__file__).with_name('company-os-readback.py'))
 module=module_from_spec(spec); spec.loader.exec_module(module)
 VERIFIER='https://sina-selfbuild-verifier-staging-staging.up.railway.app/company-delivery/verify'
+def _safe_reason(error):
+    try:
+        raw=json.loads(error.read(1200))
+        field=raw.get("reason") if isinstance(raw,dict) and raw.get("error")=="verification_blocked" else None
+        if isinstance(field,str) and re.fullmatch(r"[a-z][a-z0-9_]{2,90}",field):
+            return field
+    except (TypeError,ValueError,UnicodeDecodeError,OSError):
+        pass
+    return "SOURCE_ERROR_UNAVAILABLE"
+
+def _http_failure_code(error):
+    return "VERIFIER_HTTP_"+str(error.code)+"_"+_safe_reason(error).upper()
+
+class CloseoutHTTPError(RuntimeError):
+    def __init__(self,error):
+        self.code=error.code
+        self.reason_code=_safe_reason(error)
+        super().__init__("VERIFIER_HTTP_"+str(self.code)+"_"+self.reason_code.upper())
+
 def post(url,body,token):
     req=urllib.request.Request(url,data=json.dumps(body).encode(),headers={
         'Content-Type':'application/json','Authorization':'Bearer '+token},method='POST')
-    # Let the stage-specific caller classify HTTPError exactly once. Never
-    # stringify the body or the bearer credential in an exception.
-    with urllib.request.urlopen(req,timeout=90) as response:
-        return json.load(response)
+    try:
+        with urllib.request.urlopen(req,timeout=90) as response:
+            return json.load(response)
+    except urllib.error.HTTPError as error:
+        raise CloseoutHTTPError(error) from None
 
 def main():
     token=module.authorize()
@@ -31,17 +51,8 @@ def main():
         evidence=pending['evidence']
     try:
         receipt=post(VERIFIER,evidence,token)
-    except urllib.error.HTTPError as exc:
-        # Real isolated verifier conflicts include bounded machine-readable
-        # reasons. Only allow safe enum-like codes; never log raw HTTP bodies,
-        # tokens, headers, evidence, or model-authored untrusted strings.
-        try:
-            details=json.loads(exc.read(512))
-            reason=details.get("reason","") if isinstance(details,dict) else ""
-        except (ValueError, TypeError, OSError):
-            reason=""
-        if not isinstance(reason,str) or not re.fullmatch(r"[A-Za-z0-9_]{3,100}",reason):
-            reason="UPSTREAM_CONFLICT"
+    except (CloseoutHTTPError,urllib.error.HTTPError) as exc:
+        reason=exc.reason_code if isinstance(exc,CloseoutHTTPError) else _safe_reason(exc)
         diagnostic={"stage":"ISOLATED_VERIFIER","http_status":exc.code,
                     "reason_code":reason,
                     "verified":False,"next_workpacket_dispatched":False}
@@ -50,7 +61,7 @@ def main():
         raise RuntimeError("ISOLATED_VERIFIER_HTTP_"+str(exc.code)) from None
     try:
         result=post(module.API+'/verify',receipt,token)
-    except urllib.error.HTTPError as exc:
+    except (CloseoutHTTPError,urllib.error.HTTPError) as exc:
         diagnostic={"stage":"FABRIC_VERIFIER_READBACK","http_status":exc.code,
                     "verified":False,"next_workpacket_dispatched":False}
         Path("company-delivery-closeout-diagnostics.json").write_text(
