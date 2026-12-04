@@ -108,6 +108,29 @@ def write_candidate(plan, workstream, base_sha):
     return module,tests
 
 
+def safe_readiness(readiness):
+    """Preserve bounded aggregate delivery diagnostics; never log task data."""
+    safe={}
+    if not isinstance(readiness,dict) or readiness.get("schema")!="sina.company-delivery.readiness.v1":
+        return safe
+    for key in ("eligible","bound_tasks","ack_quarantined",
+                "awaiting_ack","missing_decision","active_delivery_leases",
+                "delivery_retries_exhausted","delivery_retry_cooldown"):
+        value=readiness.get(key)
+        if type(value) is int and 0<=value<=100000:
+            safe[key]=value
+    task_states=("DRAFT","QUEUED","RUNNING","NEEDS_REVIEW","FAILED","RECOVERY_NEEDED")
+    terminal_states=("BRANCH_READY","PR_OPENED","READBACK_REPORTED","TECHNICALLY_VERIFIED")
+    for field,allowed in (("task_states",task_states),
+                          ("engineer_task_states",task_states),
+                          ("delivery_terminal_states",terminal_states)):
+        states=readiness.get(field)
+        if isinstance(states,dict):
+            safe[field]={k:v for k,v in states.items()
+                if k in allowed and type(v) is int and 0<=v<=100000}
+    return safe
+
+
 def main():
     token=oidc()
     if os.environ.get("GITHUB_EVENT_NAME")=="issues":
@@ -124,20 +147,7 @@ def main():
         # A verified, authenticated Company OS claim may include aggregate
         # eligibility diagnostics. No task text, identity, tokens or content.
         readiness=claim.get("readiness")
-        safe={}
-        if isinstance(readiness,dict) and readiness.get("schema")=="sina.company-delivery.readiness.v1":
-            for key in ("eligible","bound_tasks","ack_quarantined",
-                        "awaiting_ack","missing_decision"):
-                value=readiness.get(key)
-                if type(value) is int and 0<=value<=100000:
-                    safe[key]=value
-            for field in ("task_states","engineer_task_states"):
-                states=readiness.get(field)
-                if isinstance(states,dict):
-                    safe[field]={k:v for k,v in states.items()
-                        if k in ("DRAFT","QUEUED","RUNNING","NEEDS_REVIEW",
-                                 "FAILED","RECOVERY_NEEDED")
-                        and type(v) is int and 0<=v<=100000}
+        safe=safe_readiness(readiness)
         print(json.dumps({"state":claim.get("state"),"readiness":safe,
                           "mutations":0,"independently_verified":False},
                          sort_keys=True))

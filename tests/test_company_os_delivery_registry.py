@@ -67,5 +67,37 @@ class MarketRuleIntegrationTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             delivery.write_candidate(self.plan(),self.wid,self.sha)
 
+class DeliveryReadinessTests(unittest.TestCase):
+    def test_preserves_bounded_operational_counters_only(self):
+        payload={
+            "schema":"sina.company-delivery.readiness.v1",
+            "eligible":0,"bound_tasks":75,"awaiting_ack":17,
+            "active_delivery_leases":2,"delivery_retries_exhausted":3,
+            "delivery_retry_cooldown":1,
+            "delivery_terminal_states":{"TECHNICALLY_VERIFIED":4,"PR_OPENED":2,
+                                        "PRIVATE_TASK_ID":5,"BRANCH_READY":True,
+                                        "READBACK_REPORTED":-1},
+            "task_states":{"DRAFT":24,"NEEDS_REVIEW":48,"FAILED":3},
+            "engineer_task_states":{"DRAFT":16,"FAILED":1,"NEEDS_REVIEW":23},
+            "private_payload":"not logged","ack_quarantined":100001,
+            "missing_decision":False,
+        }
+        result=delivery.safe_readiness(payload)
+        self.assertEqual(result,{
+            "eligible":0,"bound_tasks":75,"awaiting_ack":17,
+            "active_delivery_leases":2,"delivery_retries_exhausted":3,
+            "delivery_retry_cooldown":1,
+            "delivery_terminal_states":{"TECHNICALLY_VERIFIED":4,"PR_OPENED":2},
+            "task_states":{"DRAFT":24,"NEEDS_REVIEW":48,"FAILED":3},
+            "engineer_task_states":{"DRAFT":16,"FAILED":1,"NEEDS_REVIEW":23},
+        })
+
+    def test_legacy_and_unrecognized_schema(self):
+        self.assertEqual(delivery.safe_readiness(None),{})
+        self.assertEqual(delivery.safe_readiness({"schema":"other","eligible":1}),{})
+        self.assertEqual(delivery.safe_readiness({
+            "schema":"sina.company-delivery.readiness.v1","eligible":0}),{"eligible":0})
+
+
 if __name__=="__main__":
     unittest.main()
