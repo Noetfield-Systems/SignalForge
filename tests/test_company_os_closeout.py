@@ -76,6 +76,24 @@ class CloseoutTests(unittest.TestCase):
         self.assertIn('schedule:',flow)
         self.assertIn('cron: "*/30 * * * *"',flow)
 
+    def test_real_post_path_preserves_verifier_and_fabric_http_diagnostics(self):
+        for stage in ("ISOLATED_VERIFIER","FABRIC_VERIFIER_READBACK"):
+            with self.subTest(stage=stage):
+                conflict=urllib.error.HTTPError(closeout.VERIFIER,409,"Conflict",None,
+                    io.BytesIO(b'{"error":"verification_blocked","reason":"candidate_commit_scope_mismatch"}'))
+                replies=[conflict] if stage=="ISOLATED_VERIFIER" else [
+                    io.BytesIO(b'{"payload":{},"signature":"source"}'),conflict]
+                with patch.object(closeout.module,"authorize",return_value="scope"),patch(
+                        "urllib.request.urlopen",side_effect=replies):
+                    with self.assertRaisesRegex(RuntimeError,
+                            "ISOLATED_VERIFIER_HTTP_409" if stage=="ISOLATED_VERIFIER" else "FABRIC_VERIFICATION_HTTP_409"):
+                        closeout.main()
+                evidence=json.loads(Path("company-delivery-closeout-diagnostics.json").read_text())
+                self.assertEqual(evidence["stage"],stage)
+                self.assertEqual(evidence["http_status"],409)
+                self.assertFalse(evidence["next_workpacket_dispatched"])
+                self.assertFalse(self.output_file.exists())
+
     def test_verifier_409_is_not_a_receipt_or_next_job(self):
         conflict=urllib.error.HTTPError(closeout.VERIFIER,409,"Conflict",None,
             io.BytesIO(b'{"error":"verification_blocked","reason":"candidate_commit_scope_mismatch"}'))
