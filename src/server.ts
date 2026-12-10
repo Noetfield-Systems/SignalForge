@@ -588,7 +588,7 @@ if(method==="GET"&&path==="/api/admin/company-runtime"){
   if(credential.length<48)return json({error:"SignalForge runtime read-only integration not configured"},503);
   try{
    // Fixed expected deployment host; no user-controlled URL or arbitrary proxying.
-   const upstream=await fetch("https://noetfield-agent-fabric-staging-staging.up.railway.app/api/internal/signalforge/company-runtime",{
+   const upstream=await fetch("https://agent-fabric.noetfield.com/api/internal/signalforge/company-runtime",{
      method:"GET",headers:{"authorization":"Bearer "+credential,"accept":"application/json"},
      cache:"no-store",signal:AbortSignal.timeout(6500)
    });
