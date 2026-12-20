@@ -58,7 +58,7 @@ jobs:
           set -euo pipefail
           docker run --rm \
             -v "$GITHUB_WORKSPACE:/workspace:ro" \
-            aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            ghcr.io/aquasecurity/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
             fs --scanners vuln,misconfig,secret --severity CRITICAL \
             --ignore-unfixed --exit-code 1 --timeout 10m /workspace
 
