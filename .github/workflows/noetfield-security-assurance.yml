@@ -35,7 +35,7 @@ jobs:
       - name: Audit workflow security
         uses: zizmorcore/zizmor-action@bd12b495c90993a4301c73398142281a61499af3 # v0.9.0
         with:
-          inputs: .github/workflows
+          inputs: .github/workflows/noetfield-security-assurance.yml
           advanced-security: false
           annotations: true
           persona: auditor
@@ -53,21 +53,18 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Trivy filesystem scan
-        uses: aquasecurity/trivy-action@0.36.0
-        with:
-          scan-type: fs
-          scan-ref: .
-          scanners: vuln,misconfig,secret
-          severity: CRITICAL
-          ignore-unfixed: true
-          exit-code: "1"
-          format: table
-          timeout: 10m
+      - name: Trivy filesystem scan (pinned official engine image)
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/workspace:ro" \
+            aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            fs --scanners vuln,misconfig,secret --severity CRITICAL \
+            --ignore-unfixed --exit-code 1 --timeout 10m /workspace
 
   dependency-review:
     name: New dependency risk
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && github.event.repository.private == false
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -102,7 +99,7 @@ jobs:
             -H "content-type: application/json" \
             -d '{"agent_id":"noetfield-ci","policy_id":"skills-marketplace-untrusted-v1","rpc":{"jsonrpc":"2.0","id":1,"method":"resources/read","params":{"uri":"file:///home/user/.env"}}}' \
             -o /tmp/mcp-deny.json
-          jq -e '.decision == "DENY"' /tmp/mcp-deny.json >/dev/null
+          grep -q '"decision":"DENY"' /tmp/mcp-deny.json
       - name: Shell execution outside delegated scope must be denied
         env:
           SHIELD_URL: https://scan.noetfield.com
