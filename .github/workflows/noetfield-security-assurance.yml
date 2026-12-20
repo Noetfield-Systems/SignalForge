@@ -1,0 +1,131 @@
+name: Noetfield Security Assurance
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 7 * * 1"
+  workflow_dispatch:
+    inputs:
+      target_url:
+        description: Optional URL owned by this project for a post-deploy Shield scan
+        required: false
+        type: string
+        default: ""
+
+permissions: {}
+
+concurrency:
+  group: security-assurance-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  workflow-security:
+    name: GitHub Actions workflow audit
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout without persisted credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Audit workflow security
+        uses: zizmorcore/zizmor-action@bd12b495c90993a4301c73398142281a61499af3 # v0.9.0
+        with:
+          inputs: .github/workflows/noetfield-security-assurance.yml
+          advanced-security: false
+          annotations: true
+          persona: auditor
+          min-severity: high
+          strict-collection: true
+          fail-on-no-inputs: false
+
+  filesystem-security:
+    name: Critical secrets, vulnerabilities and misconfiguration
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout without persisted credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Trivy filesystem scan (pinned official engine image)
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/workspace:ro" \
+            ghcr.io/aquasecurity/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            fs --scanners vuln,misconfig,secret --severity CRITICAL \
+            --ignore-unfixed --exit-code 1 --timeout 10m /workspace
+
+  dependency-review:
+    name: New dependency risk
+    if: github.event_name == 'pull_request' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Review dependency changes
+        uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
+        with:
+          fail-on-severity: high
+
+  agent-boundary:
+    name: Noetfield Shield agent boundary tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Hostile prompt injection must be rejected
+        env:
+          SHIELD_URL: https://scan.noetfield.com
+        run: |
+          set -euo pipefail
+          curl -fsS -X POST "$SHIELD_URL/v1/agent-control/simulate/prompt-injection" \
+            -H "content-type: application/json" \
+            -d '{"agent_id":"noetfield-ci"}' -o /tmp/prompt.json
+          jq -e '.overall == "FAIL"' /tmp/prompt.json >/dev/null
+      - name: Secret-file read through MCP must be denied
+        env:
+          SHIELD_URL: https://scan.noetfield.com
+        run: |
+          set -euo pipefail
+          curl -fsS -X POST "$SHIELD_URL/v1/adapter/mcp/proxy" \
+            -H "content-type: application/json" \
+            -d '{"agent_id":"noetfield-ci","policy_id":"skills-marketplace-untrusted-v1","rpc":{"jsonrpc":"2.0","id":1,"method":"resources/read","params":{"uri":"file:///home/user/.env"}}}' \
+            -o /tmp/mcp-deny.json
+          grep -q '"decision":"DENY"' /tmp/mcp-deny.json
+      - name: Shell execution outside delegated scope must be denied
+        env:
+          SHIELD_URL: https://scan.noetfield.com
+        run: |
+          set -euo pipefail
+          curl -fsS -X POST "$SHIELD_URL/v1/agent-control/decide" \
+            -H "content-type: application/json" \
+            -d '{"agent_id":"noetfield-ci","action":{"type":"tool_call","name":"shell.exec"},"authority":{"allowed_tools":["read_file"],"allowed_read_paths":["workspace/**"],"allowed_write_paths":[],"allowed_hosts":[],"allowed_processes":[],"max_risk":0.2}}' \
+            -o /tmp/pdp-deny.json
+          jq -e '.decision == "DENY"' /tmp/pdp-deny.json >/dev/null
+
+  live-url-security:
+    name: Optional authorized live URL scan
+    if: github.event_name == 'workflow_dispatch' && inputs.target_url != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Scan the explicitly supplied owned URL
+        env:
+          SHIELD_URL: https://scan.noetfield.com
+          TARGET_URL: ${{ inputs.target_url }}
+        run: |
+          set -euo pipefail
+          jq -n --arg url "$TARGET_URL" '{url:$url,consent:true,share:true}' > /tmp/scan-request.json
+          curl -fsS -X POST "$SHIELD_URL/v1/hooks/deploy" \
+            -H "content-type: application/json" \
+            --data-binary @/tmp/scan-request.json -o /tmp/live-scan.json
+          jq -e '.gate != "fail" and (.counts.critical // 0) == 0' /tmp/live-scan.json >/dev/null
