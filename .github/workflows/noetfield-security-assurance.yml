@@ -62,6 +62,34 @@ jobs:
             fs --scanners vuln,misconfig,secret --severity CRITICAL \
             --ignore-unfixed --exit-code 1 --timeout 10m /workspace
 
+
+  software-bill-of-materials:
+    name: Generate CycloneDX software bill of materials
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout without persisted credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Generate CycloneDX SBOM with Syft (immutable action pin)
+        uses: anchore/sbom-action@b64f97c4634a4a85fffa767770ec6c70f7b81c51
+        with:
+          path: .
+          format: cyclonedx-json
+          output-file: ${{ runner.temp }}/noetfield-security-sbom.cdx.json
+          artifact-name: noetfield-security-sbom-${{ github.sha }}.cdx.json
+          upload-artifact: true
+          upload-artifact-retention: 30
+          upload-release-assets: false
+      - name: Validate SBOM structure
+        run: |
+          set -euo pipefail
+          test -s "${{ runner.temp }}/noetfield-security-sbom.cdx.json"
+          jq -e '.bomFormat == "CycloneDX" and (.specVersion | type == "string") and (.components | type == "array")' \
+            "${{ runner.temp }}/noetfield-security-sbom.cdx.json" >/dev/null
+
   dependency-review:
     name: New dependency risk
     if: github.event_name == 'pull_request' && github.event.repository.private == false
