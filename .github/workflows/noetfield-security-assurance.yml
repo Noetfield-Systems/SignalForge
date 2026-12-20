@@ -17,7 +17,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: security-assurance-\${{ github.workflow }}-\${{ github.ref }}
+  group: security-assurance-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -124,7 +124,7 @@ jobs:
       - name: Scan the explicitly supplied owned URL
         env:
           SHIELD_URL: https://scan.noetfield.com
-          TARGET_URL: \${{ inputs.target_url }}
+          TARGET_URL: ${{ inputs.target_url }}
         run: |
           set -euo pipefail
           jq -n --arg url "$TARGET_URL" '{url:$url,consent:true,share:true}' > /tmp/scan-request.json
