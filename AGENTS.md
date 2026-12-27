@@ -90,3 +90,6 @@ Executive → priorities/goal alignment. Research → source claims and strategy
 If a proposed change centers Company OS on the public market homepage, triggers **FOUNDER_INTENT_DRIFT**. Restore this contract, then continue the original feature work.
 
 Internal operating plans and role definitions are not proof of live external effects. Cite SHA/CI/deploy and business receipts separately.
+
+## Ecosystem Atlas navigation
+Consult the private [Noetfield ECOSYSTEM-ATLAS](https://github.com/Noetfield-Systems/ECOSYSTEM-ATLAS) for cross-system topology, planet boundaries, data authorities and integration routes. It is a navigation projection only; this repository's source-local SSOT, implementation, tenant/customer data and legal/IP boundaries remain authoritative. See docs/atlas/ECOSYSTEM-ATLAS-ROUTE.md.
