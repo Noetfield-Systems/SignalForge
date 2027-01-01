@@ -1,4 +1,7 @@
 name: SignalForge v12 complete instrument-grade UI/UX E2E
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 on:
   pull_request:
     branches: [main]

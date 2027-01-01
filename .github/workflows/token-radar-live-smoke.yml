@@ -1,4 +1,7 @@
 name: SignalForge Token Radar external production smoke
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 on:
   pull_request:
     paths: [".github/workflows/token-radar-live-smoke.yml"]
