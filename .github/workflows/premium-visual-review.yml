@@ -1,4 +1,7 @@
 name: SignalForge visual before and after review
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 on:
   push:
     branches: [main, "feat/signalforge-visual-system-v9", "feat/sf27-ui-foundation-lwc-chart-v2"]

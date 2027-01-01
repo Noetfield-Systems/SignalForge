@@ -24,6 +24,7 @@ jobs:
   workflow-security:
     name: GitHub Actions workflow audit
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
       actions: read
@@ -46,6 +47,7 @@ jobs:
   filesystem-security:
     name: Critical secrets, vulnerabilities and misconfiguration
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:
@@ -66,6 +68,7 @@ jobs:
   software-bill-of-materials:
     name: Generate CycloneDX software bill of materials
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:
@@ -94,6 +97,7 @@ jobs:
     name: New dependency risk
     if: github.event_name == 'pull_request' && github.event.repository.private == false
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
       pull-requests: read
@@ -106,6 +110,7 @@ jobs:
   agent-boundary:
     name: Noetfield Shield agent boundary tests
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:
@@ -143,6 +148,7 @@ jobs:
     name: Optional authorized live URL scan
     if: github.event_name == 'workflow_dispatch' && inputs.target_url != ''
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
